@@ -301,7 +301,7 @@ nav a:hover::before {
 .slides .slide:nth-child(1) {
   background-image: url(../img/first_bg.jpg);
 }
-.slides .slide:nth-child(2) {
+/* .slides .slide:nth-child(2) {
   background-image: url(../img/second_bg.jpg);
 }
 .slides .slide:nth-child(3) {
@@ -315,7 +315,7 @@ nav a:hover::before {
 }
 .slides .slide:nth-child(6) {
   background-image: url(../img/fourth_bg.jpg);
-}
+} */
 
 .slides .slide:nth-child(7) {
   background-image: url(../img/first_bg.jpg);

@@ -1,14 +1,131 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState, useRef } from 'react';
 
 export default function Home() {
-  const [activeItem, setActiveItem] = useState('1');
 
-  // 1. Definisikan State untuk setiap input
-    const [formData, setFormData] = useState({
-        name: '',
-        subject: '',
-        message: '',
+// 1. Definisikan State dan Ref di Awal Fungsi
+const [isLoading, setIsLoading] = useState(true);
+const preloaderRef = useRef(null);
+
+// 2. Fungsi Pemuatan Gambar (Tidak perlu diubah, sudah benar)
+const loadAllDeferredImages = () => {
+    const lazyImages = document.querySelectorAll('img.lazy-load-deferred[data-src]');
+    const lazyBackgrounds = document.querySelectorAll('.lazy-load-deferred[data-background-image]');
+    
+    // Perbaikan: Pastikan console.log berada di luar blok if(lazyImages.length === 0)
+    // agar console.warn tetap muncul jika tidak ada gambar.
+    if (lazyImages.length === 0) {
+        console.warn("❌ Peringatan: Tidak ada gambar dengan kelas 'lazy-load-deferred' dan atribut 'data-src' yang ditemukan.");
+
+    }
+
+    if (lazyBackgrounds.length === 0) {
+        console.warn("❌ Peringatan: Tidak ada latar belakang lazy yang ditemukan.");
+    }
+
+    lazyBackgrounds.forEach(el => {
+        const imageUrl = el.getAttribute('data-background-image');
+        
+        if (imageUrl) {
+            // Ini akan menambahkan style inline: style="background-image: url(...)"
+            el.style.backgroundImage = `url(${imageUrl})`;
+            el.removeAttribute('data-background-image');
+        }
     });
+
+    lazyImages.forEach(img => {
+        const srcValue = img.getAttribute('data-src');
+        if (srcValue) {
+            img.setAttribute('src', srcValue);
+            img.removeAttribute('data-src');
+        } else {
+            console.error(`⚠️ Error: data-src hilang pada elemen gambar: ${img.alt}`);
+        }
+    });
+    
+    const totalLazyImages = lazyImages.length + lazyBackgrounds.length;
+
+    console.log(`✅ ${totalLazyImages} gambar lazy berhasil dipicu pemuatannya.`);
+};
+
+// 3. Logic Side Effect (useEffect) - BAGIAN INI YANG DIPERBAIKI
+useEffect(() => {
+    let windowLoadHandled = false; // Flag untuk memastikan window.load hanya ditangani sekali
+
+    const handleAnimationEnd = (event) => {
+        // Hanya memproses event dari elemen preloader (jika perlu)
+        if (event.target !== preloaderRef.current) return;
+        
+        // Hapus listeners dari preloader setelah selesai
+        const preloaderElement = preloaderRef.current;
+        if (preloaderElement) {
+            preloaderElement.removeEventListener('animationend', handleAnimationEnd);
+            preloaderElement.removeEventListener('transitionend', handleAnimationEnd);
+        }
+
+        // Jalankan logika utama
+        if (!windowLoadHandled) { // Pastikan hanya dijalankan setelah window.load
+            setIsLoading(false);
+            loadAllDeferredImages();
+            
+            windowLoadHandled = true; // Set flag
+        }
+    };
+
+    const handleWindowLoad = () => {
+        if (windowLoadHandled) return; // Lindungi dari pemanggilan ganda
+        
+        const preloaderElement = preloaderRef.current;
+        
+        if (preloaderElement) {
+            // 1. Tambahkan listener pada preloader
+            preloaderElement.addEventListener('animationend', handleAnimationEnd);
+            preloaderElement.addEventListener('transitionend', handleAnimationEnd); 
+            
+            // 2. **FALLBACK TIMER**: Tambahkan timeout jika event CSS gagal terpicu.
+            // (e.g., animasi terlalu singkat, atau browser tidak men-trigger event)
+            setTimeout(() => {
+                if (!windowLoadHandled) {
+                    // Jalankan fallback jika event CSS belum memicu logic
+                    setIsLoading(false);
+                    loadAllDeferredImages();
+                    windowLoadHandled = true; 
+                }
+            }, 1000); // 1 detik, cukup lama untuk menutupi durasi animasi fade-out
+            
+        } else {
+            // Fallback: Jika preloaderRef.current hilang/null, langsung sembunyikan setelah jeda
+            setTimeout(() => {
+                if (!windowLoadHandled) {
+                    setIsLoading(false);
+                    loadAllDeferredImages();
+                    windowLoadHandled = true;
+                }
+            }, 500);
+        }
+    };
+
+    // Panggil logika: Jika sudah selesai muat, atau tambahkan listener
+    if (document.readyState === 'complete') {
+        handleWindowLoad();
+    } else {
+        window.addEventListener('load', handleWindowLoad);
+    }
+
+    // Cleanup: Menghapus listener window.load (Ini yang penting)
+    return () => {
+        window.removeEventListener('load', handleWindowLoad);
+        
+        // Hapus juga listener dari preloader jika komponen di-unmount sebelum selesai
+        const preloaderElement = preloaderRef.current;
+        if (preloaderElement) {
+             preloaderElement.removeEventListener('animationend', handleAnimationEnd);
+             preloaderElement.removeEventListener('transitionend', handleAnimationEnd);
+        }
+    };
+}, []);
+
+
+  const [activeItem, setActiveItem] = useState('1');
 
     const handleItemClick = (id) => {
       setActiveItem(id);
@@ -23,22 +140,28 @@ export default function Home() {
       { id: '5', href: '#5', icon: 'fa fa-envelope', text: 'Contact' },
     ];
 
-    const phoneNumber = "6282371720972"; 
 
-    // 2. Handler untuk memperbarui State setiap kali input berubah
+
+
+  // 1. Definisikan State untuk setiap input
+    const [formData, setFormData] = useState({
+        name: '',
+        subject: '',
+        message: '',
+    });
+
+    const phoneNumber = "6282371720972"; 
     const handleChange = (e) => {
         const { id, value } = e.target;
         setFormData(prevData => ({
             ...prevData,
-            [id]: value, // Menggunakan ID sebagai kunci (name, subject, message)
+            [id]: value, 
         }));
     };
 
     // 3. Handler untuk mengirim formulir
     const handleSubmit = (e) => {
         e.preventDefault(); // Mencegah refresh halaman default
-
-        // Destructuring untuk kemudahan akses dan validasi
         const { name, subject, message } = formData;
         
         // Validasi form
@@ -51,13 +174,10 @@ export default function Home() {
         const formattedMessage = 
             `Halo, saya ${name.trim()}.\n\nSaya ingin membahas: ${subject.trim()}.\n\nPesan saya:\n${message.trim()}`;
         
-        // Encode pesan untuk URL
         const encodedMessage = encodeURIComponent(formattedMessage);
         
-        // Membuka WhatsApp dengan pesan yang sudah diformat
         window.open(`https://wa.me/${phoneNumber}?text=${encodedMessage}`, '_blank');
         
-        // Opsional: Clear form setelah pengiriman
         setFormData({
             name: '',
             subject: '',
@@ -67,11 +187,14 @@ export default function Home() {
   return (
     <div>
         <div className="sequence">
-
-          <div className="seq-preloader">
-            <svg width="39" height="16" viewBox="0 0 39 16" xmlns="http://www.w3.org/2000/svg" className="seq-preload-indicator"><g fill="#F96D38"><path className="seq-preload-circle seq-preload-circle-1" d="M3.999 12.012c2.209 0 3.999-1.791 3.999-3.999s-1.79-3.999-3.999-3.999-3.999 1.791-3.999 3.999 1.79 3.999 3.999 3.999z"/><path className="seq-preload-circle seq-preload-circle-2" d="M15.996 13.468c3.018 0 5.465-2.447 5.465-5.466 0-3.018-2.447-5.465-5.465-5.465-3.019 0-5.466 2.447-5.466 5.465 0 3.019 2.447 5.466 5.466 5.466z"/><path className="seq-preload-circle seq-preload-circle-3" d="M31.322 15.334c4.049 0 7.332-3.282 7.332-7.332 0-4.049-3.282-7.332-7.332-7.332s-7.332 3.283-7.332 7.332c0 4.05 3.283 7.332 7.332 7.332z"/></g></svg>
+        {isLoading && (
+          <div ref={preloaderRef} className="seq-preloader">
+            <svg width="39" height="16" viewBox="0 0 39 16" xmlns="http://www.w3.org/2000/svg" className="seq-preload-indicator"><g fill="#F96D38">
+              <path className="seq-preload-circle seq-preload-circle-1" d="M3.999 12.012c2.209 0 3.999-1.791 3.999-3.999s-1.79-3.999-3.999-3.999-3.999 1.791-3.999 3.999 1.79 3.999 3.999 3.999z"/>
+              <path className="seq-preload-circle seq-preload-circle-2" d="M15.996 13.468c3.018 0 5.465-2.447 5.465-5.466 0-3.018-2.447-5.465-5.465-5.465-3.019 0-5.466 2.447-5.466 5.465 0 3.019 2.447 5.466 5.466 5.466z"/>
+              <path className="seq-preload-circle seq-preload-circle-3" d="M31.322 15.334c4.049 0 7.332-3.282 7.332-7.332 0-4.049-3.282-7.332-7.332-7.332s-7.332 3.283-7.332 7.332c0 4.05 3.283 7.332 7.332 7.332z"/></g></svg>
           </div>
-          
+        )}  
         </div>
 
           
@@ -117,17 +240,17 @@ export default function Home() {
                   </div>
                   <div className="fb-btn">
                     <a
-                      href="assets/docs/Muhammad Fahru Rozi_CV.pdf"
-                      download="Muhammad Fahru Rozi_CV.pdf"
+                      href="assets/docs/Resume_M Fahru Rozi.pdf"
+                      download="Resume-M Fahru Rozi.pdf"
                     >
-                      📄 MY CV
+                      📄 MY Resume
                     </a>
                   </div>
                 </div>
               </div>
             </div>
           </div>
-          <div className="slide" id={2}>
+          <div className="slide lazy-load-deferred" id={2} data-background-image="assets/img/second_bg.jpg">
             <div className="content second-content">
               <div className="container-fluid">
                 <div className="col-md-6">
@@ -169,13 +292,13 @@ export default function Home() {
                 </div>
                 <div className="col-md-6">
                   <div className="right-image">
-                    <img src="assets/img/about_image.jpg" alt="" />
+                    <img data-src='assets/img/about_image.jpg' className='lazy-load-deferred' alt=""/>
                   </div>
                 </div>
               </div>
             </div>
           </div>
-          <div className="slide" id={3}>
+          <div className="slide lazy-load-deferred" id={3} data-background-image="assets/img/third_bg.jpg" >
             <div className="content third-content">
               <div className="container-fluid">
                 <div className="col-md-12">
@@ -200,7 +323,7 @@ export default function Home() {
                           </div>
                           <div className="col-md-6">
                             <div className="right-image">
-                              <img src="assets/img/p1.png" alt="first service" />
+                              <img data-src='assets/img/p1.png' className='lazy-load-deferred' alt="first service" />
                             </div>
                           </div>
                         </div>
@@ -211,7 +334,7 @@ export default function Home() {
                         <div className="row">
                           <div className="col-md-6">
                             <div className="left-image">
-                              <img src="assets/img/p2.png" alt="second service" />
+                              <img data-src="assets/img/p2.png" className='lazy-load-deferred' alt="second service" />
                             </div>
                           </div>
                           <div className="col-md-6">
@@ -252,7 +375,7 @@ export default function Home() {
                           </div>
                           <div className="col-md-6">
                             <div className="right-image">
-                              <img src="assets/img/p3.png" alt="first service" />
+                              <img data-src="assets/img/p3.png" className='lazy-load-deferred' alt="first service" />
                             </div>
                           </div>
                         </div>
@@ -263,7 +386,7 @@ export default function Home() {
                         <div className="row">
                           <div className="col-md-6">
                             <div className="left-image">
-                              <img src="assets/img/p4.png" alt="second service" />
+                              <img data-src="assets/img/p4.png" className='lazy-load-deferred' alt="second service" />
                             </div>
                           </div>
                           <div className="col-md-6">
@@ -303,7 +426,7 @@ export default function Home() {
                           </div>
                           <div className="col-md-6">
                             <div className="right-image">
-                              <img src="assets/img/p5.png" alt="first service" />
+                              <img data-src="assets/img/p5.png" className='lazy-load-deferred' alt="first service" />
                             </div>
                           </div>
                         </div>
@@ -314,7 +437,7 @@ export default function Home() {
               </div>
             </div>
           </div>
-          <div className="slide" id={4}>
+          <div className="slide lazy-load-deferred" id={4} data-background-image="assets/img/fourth_bg.jpg">
             <div className="content second-content">
               <div className="container-fluid">
                 <div className="col-md-6">
@@ -364,13 +487,13 @@ export default function Home() {
                 </div>
                 <div className="col-md-6">
                   <div className="right-image">
-                    <img src="assets/img/cicd.png" alt="" />
+                    <img data-src="assets/img/cicd.png" className='lazy-load-deferred' alt="" />
                   </div>
                 </div>
               </div>
             </div>
           </div>
-          <div className="slide" id={5}>
+          <div className="slide lazy-load-deferred" id={5} data-background-image="assets/img/fifth_bg.jpg">
             <div className="content fifth-content">
               <div className="container-fluid">
                 <div className="col-md-6">
@@ -464,7 +587,7 @@ export default function Home() {
               </div>
             </div>
           </div>
-          <div className="slide" id={6}>
+          <div className="slide lazy-load-deferred" id={6} data-background-image="assets/img/fourth_bg.jpg">
             <div className="content fourth-content">
               <div className="container-fluid">
                 <div className="row">
@@ -500,7 +623,7 @@ export default function Home() {
                           </div>
                         </div></a>
                         <div className="image">
-                          <img src="assets/img/MyPos.jpg" alt=''/>
+                          <img data-src="assets/img/MyPos.jpg" className='lazy-load-deferred' alt=''/>
                         </div>
                       </div>
                     </div>
@@ -522,7 +645,7 @@ export default function Home() {
                           </div>
                         </div></a>
                         <div className="image">
-                          <img src="assets/img/Whatsappme.jpg" alt='' />
+                          <img data-src="assets/img/Whatsappme.jpg" className='lazy-load-deferred' alt='' />
                         </div>
                       </div>
                     </div>
@@ -543,7 +666,7 @@ export default function Home() {
                           </div>
                         </div></a>
                         <div className="image">
-                          <img src="assets/img/DanaSiswa.jpg" alt='' />
+                          <img data-src="assets/img/DanaSiswa.jpg" className='lazy-load-deferred' alt='' />
                         </div>
                       </div>
                     </div>
@@ -564,7 +687,7 @@ export default function Home() {
                           </div>
                         </div></a>
                         <div className="image">
-                          <img src="assets/img/Webkontraktor.jpg" alt=''/>
+                          <img data-src="assets/img/Webkontraktor.jpg" className='lazy-load-deferred' alt=''/>
                         </div>
                       </div>
                     </div>
@@ -586,7 +709,7 @@ export default function Home() {
                           </div>
                         </div></a>
                         <div className="image">
-                          <img src="assets/img/Tourism.jpg" alt='' />
+                          <img data-src="assets/img/Tourism.jpg" className='lazy-load-deferred' alt='' />
                         </div>
                       </div>
                     </div>
@@ -607,7 +730,7 @@ export default function Home() {
                           </div>
                         </div></a>
                         <div className="image">
-                          <img src="assets/img/Stockbarang.jpg" alt='' />
+                          <img data-src="assets/img/Stockbarang.jpg" className='lazy-load-deferred' alt='' />
                         </div>
                       </div>
                     </div>
@@ -650,7 +773,7 @@ export default function Home() {
                           </div>
                         </a>
                         <div className="image">
-                          <img src="assets/img/figma3.png" alt=''/>
+                          <img data-src="assets/img/figma3.png" className='lazy-load-deferred' alt=''/>
                         </div>
                       </div>
                     </div>
@@ -670,7 +793,7 @@ export default function Home() {
                           </div>
                         </a>
                         <div className="image">
-                          <img src="assets/img/figma1.png" alt='' />
+                          <img data-src="assets/img/figma1.png" className='lazy-load-deferred' alt='' />
                         </div>
                       </div>
                     </div>
@@ -690,7 +813,7 @@ export default function Home() {
                           </div>
                         </a>
                         <div className="image">
-                          <img src="assets/img/figma5.png" alt='' />
+                          <img data-src="assets/img/figma5.png" className='lazy-load-deferred' alt='' />
                         </div>
                       </div>
                     </div>
@@ -710,7 +833,7 @@ export default function Home() {
                           </div>
                         </a>
                         <div className="image">
-                          <img src="assets/img/figma4.png" alt='' />
+                          <img data-src="assets/img/figma4.png" className='lazy-load-deferred' alt='' />
                         </div>
                       </div>
                     </div>
@@ -730,7 +853,7 @@ export default function Home() {
                           </div>
                         </a>
                         <div className="image">
-                          <img src="assets/img/figma2.png" alt='' />
+                          <img data-src="assets/img/figma2.png" className='lazy-load-deferred' alt='' />
                         </div>
                       </div>
                     </div>
@@ -775,7 +898,7 @@ export default function Home() {
                           </div>
                         </a>
                         <div className="image">
-                          <img src="assets/img/powerBI1.png" alt='' />
+                          <img data-src="assets/img/powerBI1.png" className='lazy-load-deferred' alt='' />
                         </div>
                       </div>
                     </div>
@@ -816,7 +939,7 @@ export default function Home() {
                           </div>
                         </a>
                         <div className="image">
-                          <img src="assets/img/first_item.jpg" alt='' />
+                          <img data-src="assets/img/first_item.jpg" className='lazy-load-deferred' alt='' />
                         </div>
                       </div>
                     </div>
@@ -833,7 +956,7 @@ export default function Home() {
                           </div>
                         </a>
                         <div className="image">
-                          <img src="assets/img/second_item.jpg" alt='' />
+                          <img data-src="assets/img/second_item.jpg" className='lazy-load-deferred' alt='' />
                         </div>
                       </div>
                     </div>
@@ -850,7 +973,7 @@ export default function Home() {
                           </div>
                         </a>
                         <div className="image">
-                          <img src="assets/img/third_item.jpg" alt='' />
+                          <img data-src="assets/img/third_item.jpg" className='lazy-load-deferred' alt='' />
                         </div>
                       </div>
                     </div>
@@ -894,7 +1017,7 @@ export default function Home() {
                           </div>
                         </a>
                         <div className="image">
-                          <img src="assets/img/canva1.png" alt='' />
+                          <img data-src="assets/img/canva1.png" className='lazy-load-deferred' alt='' />
                         </div>
                       </div>
                     </div>
@@ -914,7 +1037,7 @@ export default function Home() {
                           </div>
                         </a>
                         <div className="image">
-                          <img src="assets/img/canva2.png" alt='' />
+                          <img data-src="assets/img/canva2.png" className='lazy-load-deferred' alt='' />
                         </div>
                       </div>
                     </div>
@@ -934,7 +1057,7 @@ export default function Home() {
                           </div>
                         </a>
                         <div className="image">
-                          <img src="assets/img/proteus1.jpeg"  alt=''/>
+                          <img data-src="assets/img/proteus1.jpeg" className='lazy-load-deferred'  alt=''/>
                         </div>
                       </div>
                     </div>
